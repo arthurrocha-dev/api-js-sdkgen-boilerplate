@@ -9,7 +9,7 @@
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "test:ci": "jest --ci --coverage --maxWorkers=2",
-    "build": "node --max_old_space_size=4096 ./node_modules/typescript/lib/tsc.js -p tsconfig.build.json",
+    "build": "node --max_old_space_size=4096 ./node_modules/typescript/lib/tsc.js -p tsconfig.build.json && tsc-alias -p tsconfig.build.json",
     "dev": "tsx src/server.ts",
     "start": "node dist/server.js",
     "sdkgen": "node ./scripts/sdkgen.mjs",
@@ -37,6 +37,7 @@
     "@commitlint/config-conventional": "^20.4.0",
     "@eslint/js": "^9.39.2",
     "@sdkgen/cli": "^2.3.2",
+    "@types/bcryptjs": "^3.0.0",
     "eslint": "^9.39.2",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-import": "^2.32.0",
@@ -47,13 +48,16 @@
     "prettier": "3.8.1",
     "prettier-plugin-organize-imports": "^4.3.0",
     "ts-node": "^10.9.2",
+    "tsc-alias": "^1.8.16",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.54.0"
   },
   "dependencies": {
     "@sdkgen/node-runtime": "^2.3.2",
+    "bcryptjs": "^3.0.3",
     "knex": "^3.1.0",
-    "mysql": "^2.18.1"
+    "mysql": "^2.18.1",
+    "uuid": "^13.0.0"
   }
 }

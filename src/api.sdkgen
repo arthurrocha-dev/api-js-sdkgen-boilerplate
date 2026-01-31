@@ -1,1 +1,1 @@
-import "./schemas/posts";
+import "./schemas/users"

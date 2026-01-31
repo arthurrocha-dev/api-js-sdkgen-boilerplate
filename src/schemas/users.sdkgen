@@ -1,0 +1,22 @@
+type User {
+    id: uuid
+    email: string
+    name: string
+    createdAt: datetime
+    updatedAt: datetime
+    deletedAt: datetime?
+}
+
+type CreateUserRequest {
+    name: string
+    email: string
+    password: string
+}
+
+@description List a user by ID
+@rest GET /users/{id}
+@arg id User unique indentifier (uuid)
+fn getUser(id: uuid): User
+
+@rest POST /users [body {newProduct}]
+fn createUser(newProduct:CreateUserRequest): User
