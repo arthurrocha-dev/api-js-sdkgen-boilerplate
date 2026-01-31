@@ -16,7 +16,8 @@ export default {
                 useESM: true,
                 tsconfig: {
                     module: "esnext",
-                    moduleResolution: "node"
+                    moduleResolution: "node",
+                    esModuleInterop: true
                 }
             }
         ]

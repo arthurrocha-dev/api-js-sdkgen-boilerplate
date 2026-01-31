@@ -15,10 +15,6 @@ PROTECTED_BRANCHES="^(master|main|develop|staging|release)$"
 # Padrão aceito: tipo/descricao
 PATTERN="^(feat|fix|docs|style|refactor|perf|test|chore|revert|ci|build)\/[a-z0-9._-]+$"
 
-echo "============================================================"
-echo "==================== pre-commit started ===================="
-echo "============================================================"
-
 # Verificar se está em branch protegida
 if echo "$BRANCH_NAME" | grep -qE "$PROTECTED_BRANCHES"; then
     echo "${RED}[ERROR] Commits diretos não são permitidos na branch: $BRANCH_NAME${NC}"
