@@ -331,6 +331,12 @@ pnpm dev              # Roda servidor em modo watch
 # Produção
 pnpm start            # Inicia servidor
 
+# Testes
+pnpm test             # Roda todos os testes
+pnpm test:watch       # Roda testes em modo watch
+pnpm test:coverage    # Gera relatório de cobertura
+pnpm test:ci          # Roda testes em modo CI
+
 # SDKgen
 pnpm sdkgen           # Gera API a partir dos schemas
 pnpm sdkgen:create    # Cria novo schema e adiciona ao api.sdkgen
@@ -350,6 +356,425 @@ pnpm migrate:status   # Status das migrations
 # Seeds
 pnpm seed:make        # Cria novo seed
 pnpm seed:run         # Executa seeds
+```
+
+## Testes
+
+Este projeto utiliza **Jest** para testes unitários e de integração.
+
+### Tipos de Testes
+
+#### 1. Testes Unitários
+
+Testam componentes isoladamente usando **mocks** para simular dependências. Não requerem conexão com banco de dados.
+
+**Exemplo:**
+```typescript
+// src/application/use-cases/get-post.use-case.test.ts
+import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { Post } from "../../domain/entities/post.entity.js";
+import { EntityNotFoundError } from "../../domain/errors/domain.error.js";
+import type { PostRepository } from "../ports/post-repository.port.js";
+import { GetPostUseCase } from "./get-post.use-case.js";
+
+describe("GetPostUseCase", () => {
+    let useCase: GetPostUseCase;
+    let mockPostRepository: jest.Mocked<PostRepository>;
+
+    beforeEach(() => {
+        // Criar mock completo do repositório
+        mockPostRepository = {
+            findById: jest.fn<PostRepository["findById"]>(),
+            findAll: jest.fn<PostRepository["findAll"]>(),
+            save: jest.fn<PostRepository["save"]>(),
+            update: jest.fn<PostRepository["update"]>(),
+            delete: jest.fn<PostRepository["delete"]>()
+        };
+        useCase = new GetPostUseCase(mockPostRepository);
+    });
+
+    it("should return post when found and not deleted", async () => {
+        // Criar entidade mockada usando factory method
+        const mockPost = Post.create({
+            id: "123",
+            title: "Test",
+            body: "Content",
+            authorName: "John"
+        });
+
+        // Configurar comportamento do mock
+        mockPostRepository.findById.mockResolvedValue(mockPost);
+
+        // Executar use case
+        const result = await useCase.execute({ id: "123" });
+
+        // Verificar resultado
+        expect(result).toEqual({
+            id: "123",
+            title: "Test",
+            body: "Content",
+            authorName: "John",
+            createdAt: expect.any(Date)
+        });
+        expect(mockPostRepository.findById).toHaveBeenCalledWith("123");
+    });
+
+    it("should throw EntityNotFoundError when post not found", async () => {
+        mockPostRepository.findById.mockResolvedValue(null);
+
+        await expect(
+            useCase.execute({ id: "nonexistent" })
+        ).rejects.toThrow(EntityNotFoundError);
+    });
+});
+```
+
+#### 2. Testes de Integração
+
+Testam a integração entre componentes reais, incluindo acesso ao banco de dados. Requerem um banco de dados de teste configurado.
+
+**Exemplo:**
+```typescript
+// src/infra/repositories/post.repository.test.ts
+import { describe, expect, it, beforeAll, afterAll } from "@jest/globals";
+import { PostRepositoryImpl } from "./post.repository.js";
+import { Post } from "../../domain/entities/post.entity.js";
+import { mysql } from "../database/mysql.js";
+
+describe("PostRepositoryImpl", () => {
+    let repository: PostRepositoryImpl;
+
+    beforeAll(async () => {
+        repository = new PostRepositoryImpl(mysql);
+        // Setup do banco de teste
+        await mysql.migrate.latest();
+    });
+
+    afterAll(async () => {
+        // Cleanup
+        await mysql.destroy();
+    });
+
+    it("should save and retrieve a post", async () => {
+        const post = Post.create({
+            id: "test-id",
+            title: "Integration Test",
+            body: "Testing repository",
+            authorName: "Tester"
+        });
+
+        await repository.save(post);
+        const retrieved = await repository.findById("test-id");
+
+        expect(retrieved).not.toBeNull();
+        expect(retrieved?.title).toBe("Integration Test");
+    });
+});
+```
+
+### Convenções de Testes
+
+#### Nomenclatura
+- Arquivos de teste: `{nome}.test.ts` (mesmo diretório do arquivo testado)
+- Use cases: `{verbo}-{entidade}.use-case.test.ts`
+- Repositories: `{entidade}.repository.test.ts`
+- Entities: `{entidade}.entity.test.ts`
+
+#### Estrutura de Testes
+```typescript
+describe("NomeDaClasse", () => {
+    // Setup compartilhado
+    let instance: MyClass;
+    let mockDependency: jest.Mocked<Dependency>;
+
+    beforeEach(() => {
+        // Inicializar antes de cada teste
+        mockDependency = createMock();
+        instance = new MyClass(mockDependency);
+    });
+
+    describe("methodName", () => {
+        it("should do something when condition", async () => {
+            // Arrange (preparar)
+            mockDependency.someMethod.mockResolvedValue(value);
+
+            // Act (executar)
+            const result = await instance.methodName(input);
+
+            // Assert (verificar)
+            expect(result).toEqual(expected);
+            expect(mockDependency.someMethod).toHaveBeenCalledWith(input);
+        });
+
+        it("should throw error when invalid input", async () => {
+            await expect(
+                instance.methodName(invalidInput)
+            ).rejects.toThrow(ExpectedError);
+        });
+    });
+});
+```
+
+### Criando Mocks
+
+#### Mock de Repository (Interface)
+```typescript
+const mockRepository: jest.Mocked<PostRepository> = {
+    findById: jest.fn<PostRepository["findById"]>(),
+    findAll: jest.fn<PostRepository["findAll"]>(),
+    save: jest.fn<PostRepository["save"]>(),
+    update: jest.fn<PostRepository["update"]>(),
+    delete: jest.fn<PostRepository["delete"]>()
+};
+```
+
+#### Mock de Entidades
+```typescript
+// Usar factory methods create() ou restore()
+const mockPost = Post.create({
+    id: "123",
+    title: "Test Post",
+    body: "Test content",
+    authorName: "John Doe"
+});
+
+// Para entidades com deletedAt
+const deletedPost = Post.restore({
+    id: "456",
+    title: "Deleted",
+    body: "Content",
+    authorName: "Jane",
+    createdAt: new Date(),
+    deletedAt: new Date()  // Marca como deletado
+});
+```
+
+#### Configurando Comportamento de Mocks
+```typescript
+// Retornar valor específico
+mockRepository.findById.mockResolvedValue(mockPost);
+
+// Retornar null
+mockRepository.findById.mockResolvedValue(null);
+
+// Lançar erro
+mockRepository.save.mockRejectedValue(new Error("Database error"));
+
+// Retornar valores diferentes em chamadas consecutivas
+mockRepository.findAll
+    .mockResolvedValueOnce([post1])
+    .mockResolvedValueOnce([post1, post2]);
+```
+
+### Verificações Comuns
+
+#### Verificar chamadas de mock
+```typescript
+// Verificar se foi chamado
+expect(mockRepository.findById).toHaveBeenCalled();
+
+// Verificar quantas vezes foi chamado
+expect(mockRepository.findById).toHaveBeenCalledTimes(1);
+
+// Verificar com quais parâmetros foi chamado
+expect(mockRepository.findById).toHaveBeenCalledWith("123");
+
+// Verificar que NÃO foi chamado
+expect(mockRepository.save).not.toHaveBeenCalled();
+```
+
+#### Verificar valores
+```typescript
+// Igualdade exata
+expect(result).toEqual({ id: "123", title: "Test" });
+
+// Verificar tipo
+expect(result.createdAt).toEqual(expect.any(Date));
+
+// Verificar propriedade
+expect(result).toHaveProperty("id", "123");
+
+// Verificar que contém
+expect(results).toContainEqual(mockPost);
+
+// Verificar array
+expect(results).toHaveLength(2);
+```
+
+#### Verificar erros
+```typescript
+// Verificar que lança erro
+await expect(
+    useCase.execute({ id: "invalid" })
+).rejects.toThrow(EntityNotFoundError);
+
+// Verificar mensagem de erro
+await expect(
+    useCase.execute({ id: "invalid" })
+).rejects.toThrow("Post with id invalid not found");
+```
+
+### Rodando Testes
+
+```bash
+# Rodar todos os testes
+pnpm test
+
+# Rodar testes de um arquivo específico
+pnpm test src/application/use-cases/get-post.use-case.test.ts
+
+# Rodar testes em modo watch (re-executa ao salvar)
+pnpm test:watch
+
+# Gerar relatório de cobertura
+pnpm test:coverage
+
+# Rodar testes em modo CI (para integração contínua)
+pnpm test:ci
+```
+
+### Cobertura de Testes
+
+A cobertura de testes mede quanto do código está sendo testado:
+
+```bash
+pnpm test:coverage
+```
+
+Isso gera um relatório em `coverage/` com:
+- **Statements:** Porcentagem de declarações executadas
+- **Branches:** Porcentagem de ramificações (if/else) testadas
+- **Functions:** Porcentagem de funções chamadas
+- **Lines:** Porcentagem de linhas executadas
+
+### Boas Práticas
+
+1. **Teste apenas a unidade em questão**
+   - Use mocks para dependências externas
+   - Não teste implementações de dependências
+
+2. **Um conceito por teste**
+   - Cada `it()` deve testar apenas um comportamento
+   - Nome descritivo: "should X when Y"
+
+3. **Arrange, Act, Assert (AAA)**
+   - **Arrange:** Preparar dados e mocks
+   - **Act:** Executar o código testado
+   - **Assert:** Verificar resultado
+
+4. **Não teste detalhes de implementação**
+   - Teste o comportamento público
+   - Não acesse métodos/propriedades privadas
+
+5. **Testes devem ser independentes**
+   - Não compartilhar estado entre testes
+   - Use `beforeEach()` para resetar estado
+
+6. **Nomes descritivos**
+   - `it("should return post when found and not deleted")`
+   - `it("should throw EntityNotFoundError when post not found")`
+
+7. **Use factory methods para criar entidades**
+   - `Post.create()` para novos posts
+   - `Post.restore()` para simular posts do banco
+
+### Estrutura de Diretórios de Testes
+
+```
+src/
+├── domain/
+│   └── entities/
+│       ├── post.entity.ts
+│       └── post.entity.test.ts          # Testes da entidade
+├── application/
+│   └── use-cases/
+│       ├── get-post.use-case.ts
+│       └── get-post.use-case.test.ts    # Testes unitários
+└── infra/
+    └── repositories/
+        ├── post.repository.ts
+        └── post.repository.test.ts      # Testes de integração
+```
+
+### Exemplo Completo
+
+```typescript
+import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { Post } from "../../domain/entities/post.entity.js";
+import { EntityNotFoundError } from "../../domain/errors/domain.error.js";
+import type { PostRepository } from "../ports/post-repository.port.js";
+import { GetPostUseCase } from "./get-post.use-case.js";
+
+describe("GetPostUseCase", () => {
+    let useCase: GetPostUseCase;
+    let mockPostRepository: jest.Mocked<PostRepository>;
+
+    beforeEach(() => {
+        mockPostRepository = {
+            findById: jest.fn<PostRepository["findById"]>(),
+            findAll: jest.fn<PostRepository["findAll"]>(),
+            save: jest.fn<PostRepository["save"]>(),
+            update: jest.fn<PostRepository["update"]>(),
+            delete: jest.fn<PostRepository["delete"]>()
+        };
+        useCase = new GetPostUseCase(mockPostRepository);
+    });
+
+    describe("execute", () => {
+        it("should return post when found and not deleted", async () => {
+            const mockPost = Post.create({
+                id: "123e4567-e89b-12d3-a456-426614174000",
+                title: "Test Title",
+                body: "Test Body",
+                authorName: "John Doe"
+            });
+
+            mockPostRepository.findById.mockResolvedValue(mockPost);
+
+            const result = await useCase.execute({
+                id: "123e4567-e89b-12d3-a456-426614174000"
+            });
+
+            expect(result).toEqual({
+                id: "123e4567-e89b-12d3-a456-426614174000",
+                title: "Test Title",
+                body: "Test Body",
+                authorName: "John Doe",
+                createdAt: expect.any(Date)
+            });
+            expect(mockPostRepository.findById).toHaveBeenCalledWith(
+                "123e4567-e89b-12d3-a456-426614174000"
+            );
+        });
+
+        it("should throw EntityNotFoundError when post not found", async () => {
+            mockPostRepository.findById.mockResolvedValue(null);
+
+            await expect(
+                useCase.execute({ id: "nonexistent-id" })
+            ).rejects.toThrow(EntityNotFoundError);
+
+            expect(mockPostRepository.findById).toHaveBeenCalledWith("nonexistent-id");
+        });
+
+        it("should throw EntityNotFoundError when post is deleted", async () => {
+            const deletedPost = Post.restore({
+                id: "123e4567-e89b-12d3-a456-426614174000",
+                title: "Deleted Post",
+                body: "This post was deleted",
+                authorName: "John Doe",
+                createdAt: new Date("2024-01-01"),
+                deletedAt: new Date()
+            });
+
+            mockPostRepository.findById.mockResolvedValue(deletedPost);
+
+            await expect(
+                useCase.execute({ id: "123e4567-e89b-12d3-a456-426614174000" })
+            ).rejects.toThrow(EntityNotFoundError);
+        });
+    });
+});
 ```
 
 ## Como Adicionar Nova Funcionalidade

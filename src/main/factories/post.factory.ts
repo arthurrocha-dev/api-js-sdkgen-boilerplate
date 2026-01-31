@@ -1,5 +1,4 @@
 import { Knex } from "knex";
-
 import { api } from "../../api.js";
 import { GetPostUseCase } from "../../application/use-cases/get-post.use-case.js";
 import { PostRepositoryImpl } from "../../infra/repositories/post.repository.js";

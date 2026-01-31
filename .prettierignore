@@ -6,6 +6,7 @@ src/generated
 src/schemas
 
 tsconfig.json
+tsconfig.build.json
 pnpm-lock.yaml
 package.json
 
@@ -18,3 +19,17 @@ eslint.config.js
 .env.local
 
 README.md
+
+# VSCode settings
+.vscode/
+
+# Git hooks
+.husky/
+.git/
+.gitignore
+
+# Map files
+*.map
+
+# Shell scripts
+*.sh

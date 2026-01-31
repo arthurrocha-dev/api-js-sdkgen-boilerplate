@@ -1,5 +1,4 @@
 import { Knex } from "knex";
-
 import { PostRepository } from "../../application/ports/post-repository.port.js";
 import { Post, PostProps } from "../../domain/entities/post.entity.js";
 
