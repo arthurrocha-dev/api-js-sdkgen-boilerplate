@@ -1,6 +1,5 @@
-# We Finance API
 
-API backend do projeto We Finance construída com Clean Architecture, TypeScript e SDKgen.
+API backend construída com Clean Architecture, TypeScript e SDKgen.
 
 ## Arquitetura
 
