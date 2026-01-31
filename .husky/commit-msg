@@ -1,0 +1,2 @@
+# Validar mensagem de commit com commitlint
+npx --no -- commitlint --edit $1
