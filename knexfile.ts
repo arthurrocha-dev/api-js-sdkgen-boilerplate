@@ -12,10 +12,12 @@ const config: { [key: string]: Knex.Config } = {
         },
         migrations: {
             tableName: "migrations",
-            directory: "./src/infra/migrations"
+            directory: "./src/infra/migrations",
+            extension: "ts"
         },
         seeds: {
-            directory: "./src/infra/seeds"
+            directory: "./src/infra/seeds",
+            extension: "ts"
         }
     },
 
@@ -34,10 +36,12 @@ const config: { [key: string]: Knex.Config } = {
         },
         migrations: {
             tableName: "migrations",
-            directory: "./src/infra/migrations"
+            directory: "./src/infra/migrations",
+            extension: "ts"
         },
         seeds: {
-            directory: "./src/infra/seeds"
+            directory: "./src/infra/seeds",
+            extension: "ts"
         }
     }
 };
