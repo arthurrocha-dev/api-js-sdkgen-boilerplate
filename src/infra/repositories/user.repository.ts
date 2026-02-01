@@ -1,10 +1,10 @@
 import type { Knex } from "knex";
 
-import { UserRepository } from "@/application/ports/user-repository.port.js";
+import { IUserRepository } from "@/application/interfaces/user-repository.interface";
 import { User, UserProps } from "@/domain/entities/user.entity.js";
 import type { DBUser } from "@/infra/database/types/user.table.js";
 
-export class UserRepositoryImpl implements UserRepository {
+export class UserRepository implements IUserRepository {
     private readonly tableName = "users";
 
     constructor(private readonly db: Knex) {}
@@ -50,10 +50,10 @@ export class UserRepositoryImpl implements UserRepository {
         const props: UserProps = {
             id: record.id,
             email: record.email,
-            passwordHash: record.password_hash,
             name: record.name,
             createdAt: record.created_at,
             updatedAt: record.updated_at,
+            ...(record.password && { password: record.password }),
             ...(record.deleted_at && { deletedAt: record.deleted_at })
         };
 
@@ -66,11 +66,11 @@ export class UserRepositoryImpl implements UserRepository {
         return {
             id: props.id,
             email: props.email,
-            password_hash: props.passwordHash,
             name: props.name,
             created_at: props.createdAt,
             updated_at: props.updatedAt,
-            deleted_at: props.deletedAt ?? null
+            deleted_at: props.deletedAt ?? null,
+            ...(props.password && { password: props.password })
         };
     }
 }

@@ -1,10 +1,10 @@
-import { GetUserByIdUseCase } from "../use-cases/get-user-by-id-use-case.js";
-import { UserRepository } from "../ports/user-repository.port.js";
+import { IUserRepository } from "../interfaces/user-repository.interface";
+import { GetUserByIdUseCase } from "../use-cases/get-user-by-id-use-case";
 
 export class UserService {
     private readonly getUserByIdUseCase: GetUserByIdUseCase;
 
-    constructor(userRepository: UserRepository) {
+    constructor(userRepository: IUserRepository) {
         this.getUserByIdUseCase = new GetUserByIdUseCase(userRepository);
     }
 

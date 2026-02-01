@@ -9,7 +9,7 @@ export async function seed(knex: Knex): Promise<void> {
     await knex("users").insert([
         {
             email: "admin@wefinance.com",
-            password_hash: passwordHash,
+            password: passwordHash,
             name: "Admin User",
             created_at: knex.fn.now(),
             updated_at: knex.fn.now(),
@@ -17,7 +17,7 @@ export async function seed(knex: Knex): Promise<void> {
         },
         {
             email: "john.doe@example.com",
-            password_hash: passwordHash,
+            password: passwordHash,
             name: "John Doe",
             created_at: knex.fn.now(),
             updated_at: knex.fn.now(),
@@ -25,7 +25,7 @@ export async function seed(knex: Knex): Promise<void> {
         },
         {
             email: "jane.smith@example.com",
-            password_hash: passwordHash,
+            password: passwordHash,
             name: "Jane Smith",
             created_at: knex.fn.now(),
             updated_at: knex.fn.now(),
@@ -33,7 +33,7 @@ export async function seed(knex: Knex): Promise<void> {
         },
         {
             email: "bob.wilson@example.com",
-            password_hash: passwordHash,
+            password: passwordHash,
             name: "Bob Wilson",
             created_at: knex.fn.now(),
             updated_at: knex.fn.now(),

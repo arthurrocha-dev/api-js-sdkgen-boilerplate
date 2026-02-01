@@ -8,28 +8,61 @@ Este projeto segue os princípios de **Clean Architecture** e **Código Limpo**,
 ### Estrutura de Diretórios
 
 ```
-src/
-├── domain/              # Camada de Domínio (regras de negócio)
-│   ├── entities/        # Entidades de negócio
-│   ├── value-objects/   # Objetos de valor
-│   └── errors/          # Erros de domínio
-├── application/         # Camada de Aplicação (casos de uso)
-│   ├── use-cases/       # Casos de uso da aplicação
-│   └── ports/           # Interfaces (contratos)
-├── infra/               # Camada de Infraestrutura (detalhes de implementação)
-│   ├── database/        # Configuração de banco de dados
-│   ├── repositories/    # Implementação dos repositórios
-│   └── services/        # Serviços externos
-├── presentation/        # Camada de Apresentação (controllers, API)
-│   ├── api/             # Controllers da API
-│   └── dtos/            # Data Transfer Objects
-├── shared/              # Código compartilhado
-│   ├── types/           # Types compartilhados
-│   └── utils/           # Utilitários
-├── main/                # Composição e inicialização
-│   └── factories/       # Factories para injeção de dependências
-├── api.ts               # Configuração da API e registro de controllers
-└── server.ts            # Entry point da aplicação
+backend/
+├── src/
+│   ├── domain/                 # Camada de Domínio (regras de negócio)
+│   │   ├── entities/          # Entidades de negócio
+│   │   │   └── user.entity.ts
+│   │   └── errors/            # Erros de domínio customizados
+│   │       └── domain.error.ts
+│   │
+│   ├── application/           # Camada de Aplicação (casos de uso)
+│   │   ├── interfaces/        # Interfaces/Contratos (Ports)
+│   │   │   └── user-repository.interface.ts
+│   │   ├── use-cases/         # Casos de uso da aplicação
+│   │   │   └── get-user-by-id-use-case.ts
+│   │   └── services/          # Serviços de aplicação
+│   │       └── user.service.ts
+│   │
+│   ├── infra/                 # Camada de Infraestrutura (implementações técnicas)
+│   │   ├── database/          # Configuração de banco de dados
+│   │   │   ├── mysql.ts       # Conexão Knex com MySQL
+│   │   │   └── types/         # Tipos TypeScript do banco
+│   │   │       └── user.table.ts
+│   │   ├── repositories/      # Implementação dos repositórios
+│   │   │   └── user.repository.ts
+│   │   ├── migrations/        # Migrations do Knex
+│   │   │   └── 20260131153640_create_users_table.ts
+│   │   └── seeds/             # Seeds para popular banco
+│   │       └── users.ts
+│   │
+│   ├── presentation/          # Camada de Apresentação (controllers)
+│   │   └── controllers/       # Controllers HTTP
+│   │       ├── base.controller.ts
+│   │       └── users.controller.ts
+│   │
+│   ├── main/                  # Composição e inicialização
+│   │   └── factories/         # Factories para injeção de dependências
+│   │       ├── index.ts
+│   │       └── users.factory.ts
+│   │
+│   ├── generated/             # Código gerado automaticamente pelo SDKgen
+│   │   └── contract.ts        # Contrato da API gerado
+│   │
+│   ├── schemas/               # Definições de schema SDKgen
+│   │   └── users.sdkgen       # Schema de usuários
+│   │
+│   ├── api.ts                 # Configuração central da API
+│   └── server.ts              # Entry point da aplicação
+│
+├── docker-compose.yml         # Orquestração de containers (MySQL)
+├── knexfile.ts               # Configuração do Knex (migrations/seeds)
+├── tsconfig.json             # Configuração TypeScript
+├── tsconfig.build.json       # Configuração para build
+├── jest.config.js            # Configuração de testes
+├── eslint.config.js          # Configuração ESLint
+├── package.json              # Dependências e scripts
+└── README.md                 # Este arquivo
 ```
 
 ### Princípios Arquiteturais
@@ -75,36 +108,37 @@ export class Post {
 **Responsabilidade:** Orquestração de casos de uso
 
 **Características:**
-- Define interfaces (ports) que a infraestrutura deve implementar
+- Define interfaces (contratos) que a infraestrutura deve implementar
 - Usa injeção de dependência via construtor
 - Cada use case representa uma operação completa do sistema
 - Use cases retornam DTOs simples (plain objects)
 
 **Exemplo:**
 ```typescript
-// application/use-cases/get-post.use-case.ts
-export class GetPostUseCase {
-    constructor(private readonly postRepository: PostRepository) {}
+// application/use-cases/get-user-by-id-use-case.ts
+export class GetUserByIdUseCase {
+    constructor(private readonly userRepository: IUserRepository) {}
 
-    async execute(input: GetPostInput): Promise<GetPostOutput> {
-        const post = await this.postRepository.findById(input.id);
-        if (!post) throw new EntityNotFoundError("Post", input.id);
-        return { id: post.id, title: post.title, ... };
+    async execute(input: GetUserByIdInput): Promise<GetUserByIdOutput> {
+        const user = await this.userRepository.findById(input.id);
+        if (!user) throw new Error("User not found");
+        return { id: user.id, email: user.email, name: user.name, ... };
     }
 }
 ```
 
-**Ports (.port.ts):**
-- Arquivos `.port.ts` definem **interfaces/contratos**
+**Interfaces (.interface.ts):**
+- Arquivos `.interface.ts` definem **interfaces/contratos**
 - Seguem o padrão de **Hexagonal Architecture (Ports & Adapters)**
 - A aplicação depende da interface, não da implementação
+- Localizadas em `application/interfaces/`
 
 #### 4. Infrastructure (Infraestrutura)
 
 **Responsabilidade:** Implementação de detalhes técnicos
 
 **Características:**
-- Implementa as interfaces definidas em `application/ports`
+- Implementa as interfaces definidas em `application/interfaces`
 - Contém código específico de frameworks (Knex, MySQL, etc)
 - Adapta dados externos para o formato do domínio
 
@@ -244,6 +278,306 @@ Repository Implementation (Infrastructure)
 Database
 ```
 
+## 🔄 Fluxo Detalhado de Requisição
+
+Esta seção explica como uma requisição HTTP percorre todas as camadas da aplicação até retornar ao cliente.
+
+### Exemplo Prático: GET /users/{id}
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                         Cliente HTTP                            │
+│                    GET /users/123                               │
+└────────────────────────┬────────────────────────────────────────┘
+                         ↓
+┌─────────────────────────────────────────────────────────────────┐
+│ 1. SDKgen HTTP Server (server.ts)                              │
+│    Responsabilidade: Receber requisição HTTP                   │
+│                                                                 │
+│    • Escuta na porta 8000                                      │
+│    • Parseia headers, body, query params                       │
+│    • Identifica rota: GET /users/{id} → fn.getUser             │
+│    • Extrai parâmetro: id = "123"                              │
+└────────────────────────┬────────────────────────────────────────┘
+                         ↓
+┌─────────────────────────────────────────────────────────────────┐
+│ 2. API Config (api.ts)                                          │
+│    Responsabilidade: Configuração central da API               │
+│                                                                 │
+│    • Mantém instância única do ApiConfig                       │
+│    • Registra todos os controllers                             │
+│    • Mapeia fn.getUser → UsersController.getUser               │
+└────────────────────────┬────────────────────────────────────────┘
+                         ↓
+┌─────────────────────────────────────────────────────────────────┐
+│ 3. Factory (users.factory.ts)                                   │
+│    Responsabilidade: Injeção de Dependências                   │
+│                                                                 │
+│    const userRepository = new UserRepository(db);              │
+│    const userService = new UserService(userRepository);        │
+│    new UsersController(userService, api);                      │
+│                                                                 │
+│    • Cria todas as instâncias na ordem correta                 │
+│    • Injeta dependências via construtor                        │
+│    • Garante Dependency Inversion Principle                    │
+└────────────────────────┬────────────────────────────────────────┘
+                         ↓
+┌─────────────────────────────────────────────────────────────────┐
+│ 4. PRESENTATION - Controller (users.controller.ts)             │
+│    Responsabilidade: Ponte entre HTTP e Lógica de Negócio     │
+│                                                                 │
+│    private async getUser(id: string) {                         │
+│        const user = await this.userService.getUserById(id);    │
+│        return { id: user.id, email: user.email, ... };         │
+│    }                                                            │
+│                                                                 │
+│    ✓ Valida parâmetros de entrada                              │
+│    ✓ Chama UserService.getUserById(id)                         │
+│    ✓ Trata erros (EntityNotFoundError → HTTP 404)              │
+│    ✓ Formata resposta como JSON (DTO)                          │
+│    ✗ NÃO contém lógica de negócio                              │
+│    ✗ NÃO acessa banco de dados diretamente                     │
+└────────────────────────┬────────────────────────────────────────┘
+                         ↓
+┌─────────────────────────────────────────────────────────────────┐
+│ 5. APPLICATION - Service (user.service.ts)                     │
+│    Responsabilidade: Orquestração de Casos de Uso              │
+│                                                                 │
+│    async getUserById(id: string) {                             │
+│        return this.getUserByIdUseCase.execute({ id });         │
+│    }                                                            │
+│                                                                 │
+│    ✓ Orquestra múltiplos casos de uso                          │
+│    ✓ Aplica validações de alto nível                           │
+│    ✓ Coordena transações complexas (quando necessário)         │
+│    ✗ NÃO conhece HTTP                                          │
+│    ✗ NÃO conhece banco de dados                                │
+└────────────────────────┬────────────────────────────────────────┘
+                         ↓
+┌─────────────────────────────────────────────────────────────────┐
+│ 6. APPLICATION - Use Case (get-user-by-id-use-case.ts)        │
+│    Responsabilidade: Lógica de Negócio Específica             │
+│                                                                 │
+│    async execute(input: GetUserByIdInput) {                    │
+│        const user = await this.userRepository.findById(id);    │
+│        if (!user) throw new EntityNotFoundError();             │
+│        if (user.isDeleted) throw new EntityNotFoundError();    │
+│        return { id: user.id, email: user.email, ... };         │
+│    }                                                            │
+│                                                                 │
+│    ✓ Implementa regra: "buscar usuário por ID"                 │
+│    ✓ Aplica regras: usuário deve existir e não estar deletado  │
+│    ✓ Retorna dados formatados (Output)                         │
+│    ✗ NÃO conhece implementação do repositório                  │
+│    ✗ NÃO conhece SQL ou detalhes de infraestrutura             │
+└────────────────────────┬────────────────────────────────────────┘
+                         ↓ usa (via interface)
+┌─────────────────────────────────────────────────────────────────┐
+│ 7. APPLICATION - Interface (user-repository.interface.ts)      │
+│    Responsabilidade: Contrato/Abstração                        │
+│                                                                 │
+│    export interface IUserRepository {                          │
+│        findById(id: string): Promise<User | null>;             │
+│        findByEmail(email: string): Promise<User | null>;       │
+│        save(user: User): Promise<void>;                        │
+│    }                                                            │
+│                                                                 │
+│    ✓ Define o contrato que o repositório DEVE implementar      │
+│    ✓ Permite Dependency Inversion (depende de abstração)       │
+│    ✓ Facilita testes (mock da interface)                       │
+│    ✓ Permite trocar implementação sem afetar use cases         │
+└────────────────────────┬────────────────────────────────────────┘
+                         ↓ implementada por
+┌─────────────────────────────────────────────────────────────────┐
+│ 8. INFRASTRUCTURE - Repository (user.repository.ts)            │
+│    Responsabilidade: Acesso ao Banco de Dados                  │
+│                                                                 │
+│    async findById(id: string): Promise<User | null> {          │
+│        const row = await this.db("users")                      │
+│            .where({ id }).first();                             │
+│        return row ? this.toDomain(row) : null;                 │
+│    }                                                            │
+│                                                                 │
+│    private toDomain(record: DBUser): User {                    │
+│        return User.restore({                                   │
+│            id: record.id,                                      │
+│            email: record.email,                                │
+│            password: record.password,                          │
+│            ...                                                 │
+│        });                                                     │
+│    }                                                            │
+│                                                                 │
+│    ✓ Executa queries SQL via Knex                              │
+│    ✓ Converte DB → Domain (toDomain)                           │
+│    ✓ Converte Domain → DB (toRecord)                           │
+│    ✓ Isola a camada de domínio dos detalhes do banco           │
+└────────────────────────┬────────────────────────────────────────┘
+                         ↓ executa SQL
+┌─────────────────────────────────────────────────────────────────┐
+│ 9. DATABASE - MySQL (mysql.ts)                                 │
+│    Responsabilidade: Armazenamento de Dados                    │
+│                                                                 │
+│    SELECT * FROM users WHERE id = '123'                        │
+│                                                                 │
+│    Retorna:                                                    │
+│    {                                                            │
+│        id: "123",                                              │
+│        email: "user@example.com",                              │
+│        password: "$2a$10$...",                                 │
+│        name: "John Doe",                                       │
+│        created_at: "2024-01-01 10:00:00",                      │
+│        updated_at: "2024-01-01 10:00:00",                      │
+│        deleted_at: null                                        │
+│    }                                                            │
+└────────────────────────┬────────────────────────────────────────┘
+                         ↓ retorna dados
+┌─────────────────────────────────────────────────────────────────┐
+│ 10. DOMAIN - Entity (user.entity.ts)                           │
+│     Responsabilidade: Regras de Negócio Puras                  │
+│                                                                 │
+│     static restore(data: UserProps): User {                    │
+│         return new User(data); // chama construtor privado     │
+│     }                                                           │
+│                                                                 │
+│     private constructor(props: UserProps) {                    │
+│         this.validate(); // valida automaticamente             │
+│     }                                                           │
+│                                                                 │
+│     private validate(): void {                                 │
+│         if (!this.email.includes("@"))                         │
+│             throw new Error("Invalid email format");           │
+│         if (this.name.length < 2)                              │
+│             throw new Error("Name too short");                 │
+│     }                                                           │
+│                                                                 │
+│     ✓ Valida dados automaticamente                             │
+│     ✓ Aplica regras de negócio puras                           │
+│     ✓ Totalmente isolada de infraestrutura                     │
+│     ✗ NÃO conhece HTTP, DB, frameworks                         │
+└────────────────────────┬────────────────────────────────────────┘
+                         ↓ retorna pela pilha
+┌─────────────────────────────────────────────────────────────────┐
+│              Resposta retorna pela pilha inversa                │
+│                                                                 │
+│  Entity → Repository → Use Case → Service → Controller         │
+└────────────────────────┬────────────────────────────────────────┘
+                         ↓
+┌─────────────────────────────────────────────────────────────────┐
+│              Controller → SDKgen → HTTP Response                │
+│                                                                 │
+│  HTTP 200 OK                                                    │
+│  Content-Type: application/json                                │
+│                                                                 │
+│  {                                                              │
+│      "id": "123",                                              │
+│      "email": "user@example.com",                              │
+│      "name": "John Doe",                                       │
+│      "createdAt": "2024-01-01T10:00:00.000Z",                  │
+│      "updatedAt": "2024-01-01T10:00:00.000Z",                  │
+│      "deletedAt": null                                         │
+│  }                                                              │
+└────────────────────────┬────────────────────────────────────────┘
+                         ↓
+┌─────────────────────────────────────────────────────────────────┐
+│                      Cliente recebe JSON                        │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Responsabilidade de Cada Camada
+
+| Camada | Responsabilidade | Conhece | Não Conhece |
+|--------|------------------|---------|-------------|
+| **Presentation** (Controller) | HTTP, validação de entrada, formatação | Services, DTOs, HTTP | Banco de dados, SQL |
+| **Application** (Service) | Orquestração de casos de uso | Use Cases, Domain | HTTP, SQL, frameworks |
+| **Application** (Use Case) | Lógica de negócio específica | Domain, Repository (interface) | HTTP, SQL, implementação do repo |
+| **Application** (Interface) | Contrato/Abstração | Domain entities | Implementação concreta |
+| **Domain** (Entity) | Regras de negócio puras, validações | Apenas a si mesmo | HTTP, DB, frameworks, infraestrutura |
+| **Infrastructure** (Repository) | Acesso a dados, conversão DB ↔ Domain | Domain, SQL, Knex | Lógica de negócio, HTTP |
+| **Infrastructure** (Database) | Armazenamento físico de dados | SQL, MySQL | Domain, lógica de negócio |
+
+### Pontos Importantes
+
+#### 1. Dependency Inversion Principle (DIP)
+- Use Cases dependem da **interface** `IUserRepository`
+- **NÃO** dependem da implementação `UserRepository`
+- Isso permite:
+  - Trocar MySQL por PostgreSQL sem afetar use cases
+  - Criar mocks facilmente para testes
+  - Manter camadas desacopladas
+
+#### 2. Fluxo de Dados
+```typescript
+// ❌ ERRADO: Controller chama Repository diretamente
+class UsersController {
+    constructor(private repo: UserRepository) {} // acoplamento!
+    async getUser(id: string) {
+        return await this.repo.findById(id); // pula regras de negócio!
+    }
+}
+
+// ✅ CORRETO: Controller → Service → Use Case → Repository (interface)
+class UsersController {
+    constructor(private service: UserService) {}
+    async getUser(id: string) {
+        return await this.service.getUserById(id); // passa por todas camadas
+    }
+}
+```
+
+#### 3. Conversão de Dados
+```typescript
+// Repository converte: DB ↔ Domain
+class UserRepository {
+    // DB → Domain
+    private toDomain(record: DBUser): User {
+        return User.restore({
+            id: record.id,
+            email: record.email,
+            password: record.password,  // DB usa "password"
+            createdAt: record.created_at, // snake_case → camelCase
+            ...
+        });
+    }
+
+    // Domain → DB
+    private toRecord(user: User): DBUser {
+        return {
+            id: user.id,
+            email: user.email,
+            password: user.passwordHash,
+            created_at: user.createdAt,  // camelCase → snake_case
+            ...
+        };
+    }
+}
+```
+
+### Benefícios desta Arquitetura
+
+✅ **Testabilidade**
+- Cada camada testada isoladamente
+- Mocks fáceis de criar usando interfaces
+- Testes rápidos (não precisam de banco)
+
+✅ **Manutenibilidade**
+- Mudanças em uma camada não afetam outras
+- Código organizado e previsível
+- Fácil localizar onde fazer alterações
+
+✅ **Escalabilidade**
+- Adicionar novos recursos sem quebrar existentes
+- Reutilizar use cases em diferentes controllers
+
+✅ **Flexibilidade**
+- Trocar MySQL por PostgreSQL: só muda Repository
+- Trocar SDKgen por Express: só muda Controller
+- Adicionar GraphQL: criar novo Controller, reutilizar Use Cases
+
+✅ **Clareza**
+- Cada camada tem responsabilidade única (SRP)
+- Fluxo de dados previsível e consistente
+- Fácil para novos desenvolvedores entenderem
+
 ## Diretrizes de Código
 
 ### 1. Entities (Entidades)
@@ -291,8 +625,8 @@ export class GetPostUseCase {
 
 ### 3. Repositories
 
-- Interface em `application/ports/{entidade}-repository.port.ts`
-- Implementação em `infrastructure/repositories/{entidade}.repository.ts`
+- Interface em `application/interfaces/{entidade}-repository.interface.ts`
+- Implementação em `infra/repositories/{entidade}.repository.ts`
 - Métodos assíncronos retornam entidades de domínio
 - Mappers privados: `toDomain()` e `toRecord()`
 
@@ -369,40 +703,40 @@ Testam componentes isoladamente usando **mocks** para simular dependências. Nã
 
 **Exemplo:**
 ```typescript
-// src/application/use-cases/get-post.use-case.test.ts
+// src/application/use-cases/get-user-by-id-use-case.test.ts
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { Post } from "../../domain/entities/post.entity.js";
-import { EntityNotFoundError } from "../../domain/errors/domain.error.js";
-import type { PostRepository } from "../ports/post-repository.port.js";
-import { GetPostUseCase } from "./get-post.use-case.js";
+import { User } from "../../domain/entities/user.entity.js";
+import type { IUserRepository } from "../interfaces/user-repository.interface.js";
+import { GetUserByIdUseCase } from "./get-user-by-id-use-case.js";
 
-describe("GetPostUseCase", () => {
-    let useCase: GetPostUseCase;
-    let mockPostRepository: jest.Mocked<PostRepository>;
+describe("GetUserByIdUseCase", () => {
+    let useCase: GetUserByIdUseCase;
+    let mockUserRepository: jest.Mocked<IUserRepository>;
 
     beforeEach(() => {
         // Criar mock completo do repositório
-        mockPostRepository = {
-            findById: jest.fn<PostRepository["findById"]>(),
-            findAll: jest.fn<PostRepository["findAll"]>(),
-            save: jest.fn<PostRepository["save"]>(),
-            update: jest.fn<PostRepository["update"]>(),
-            delete: jest.fn<PostRepository["delete"]>()
+        mockUserRepository = {
+            findById: jest.fn<IUserRepository["findById"]>(),
+            findByEmail: jest.fn<IUserRepository["findByEmail"]>(),
+            findAll: jest.fn<IUserRepository["findAll"]>(),
+            save: jest.fn<IUserRepository["save"]>(),
+            update: jest.fn<IUserRepository["update"]>(),
+            delete: jest.fn<IUserRepository["delete"]>()
         };
-        useCase = new GetPostUseCase(mockPostRepository);
+        useCase = new GetUserByIdUseCase(mockUserRepository);
     });
 
-    it("should return post when found and not deleted", async () => {
+    it("should return user when found", async () => {
         // Criar entidade mockada usando factory method
-        const mockPost = Post.create({
+        const mockUser = User.create({
             id: "123",
-            title: "Test",
-            body: "Content",
-            authorName: "John"
+            email: "test@example.com",
+            password: "hashedpassword",
+            name: "John Doe"
         });
 
         // Configurar comportamento do mock
-        mockPostRepository.findById.mockResolvedValue(mockPost);
+        mockUserRepository.findById.mockResolvedValue(mockUser);
 
         // Executar use case
         const result = await useCase.execute({ id: "123" });
@@ -410,16 +744,17 @@ describe("GetPostUseCase", () => {
         // Verificar resultado
         expect(result).toEqual({
             id: "123",
-            title: "Test",
-            body: "Content",
-            authorName: "John",
-            createdAt: expect.any(Date)
+            email: "test@example.com",
+            name: "John Doe",
+            createdAt: expect.any(Date),
+            updatedAt: expect.any(Date),
+            deletedAt: null
         });
-        expect(mockPostRepository.findById).toHaveBeenCalledWith("123");
+        expect(mockUserRepository.findById).toHaveBeenCalledWith("123");
     });
 
-    it("should throw EntityNotFoundError when post not found", async () => {
-        mockPostRepository.findById.mockResolvedValue(null);
+    it("should throw error when user not found", async () => {
+        mockUserRepository.findById.mockResolvedValue(null);
 
         await expect(
             useCase.execute({ id: "nonexistent" })
@@ -782,95 +1117,294 @@ describe("GetPostUseCase", () => {
 
 1. **Criar schema SDKgen:**
 ```bash
-pnpm sdkgen:create products
+# Criar arquivo src/schemas/products.sdkgen manualmente
+# ou usar script customizado
 ```
 
 2. **Criar entidade de domínio:**
 ```typescript
 // src/domain/entities/product.entity.ts
+export interface ProductProps {
+    id: string;
+    name: string;
+    price: number;
+    createdAt: Date;
+    updatedAt: Date;
+    deletedAt?: Date;
+}
+
 export class Product {
-    static create(props: ProductProps): Product { }
-    static restore(props: ProductProps): Product { }
+    private constructor(private readonly props: ProductProps) {
+        this.validate();
+    }
+
+    static create(data: Omit<ProductProps, "createdAt" | "updatedAt">): Product {
+        return new Product({
+            ...data,
+            createdAt: new Date(),
+            updatedAt: new Date()
+        });
+    }
+
+    static restore(data: ProductProps): Product {
+        return new Product(data);
+    }
+
+    private validate(): void {
+        if (!this.props.name || this.props.name.length < 2) {
+            throw new Error("Product name must have at least 2 characters");
+        }
+        if (this.props.price <= 0) {
+            throw new Error("Price must be greater than 0");
+        }
+    }
+
+    get id(): string { return this.props.id; }
+    get name(): string { return this.props.name; }
+    get price(): number { return this.props.price; }
+    // ... outros getters
 }
 ```
 
-3. **Criar port (interface) do repositório:**
+3. **Criar interface do repositório:**
 ```typescript
-// src/application/ports/product-repository.port.ts
-export interface ProductRepository {
+// src/application/interfaces/product-repository.interface.ts
+import { Product } from "@/domain/entities/product.entity";
+
+export interface IProductRepository {
     findById(id: string): Promise<Product | null>;
+    findAll(): Promise<Product[]>;
+    save(product: Product): Promise<void>;
+    update(product: Product): Promise<void>;
+    delete(id: string): Promise<void>;
 }
 ```
 
 4. **Criar use case:**
 ```typescript
-// src/application/use-cases/get-product.use-case.ts
-export class GetProductUseCase {
-    constructor(private readonly productRepository: ProductRepository) {}
-    async execute(input: GetProductInput): Promise<GetProductOutput> { }
+// src/application/use-cases/get-product-by-id-use-case.ts
+import { IProductRepository } from "../interfaces/product-repository.interface";
+import { Product } from "@/domain/entities/product.entity";
+
+export type GetProductByIdInput = {
+    id: string;
+};
+
+export type GetProductByIdOutput = {
+    id: string;
+    name: string;
+    price: number;
+    createdAt: Date;
+    updatedAt: Date;
+    deletedAt: Date | null;
+};
+
+export class GetProductByIdUseCase {
+    constructor(private readonly productRepository: IProductRepository) {}
+
+    async execute(input: GetProductByIdInput): Promise<GetProductByIdOutput> {
+        const product = await this.productRepository.findById(input.id);
+
+        if (!product) {
+            throw new Error("Product not found");
+        }
+
+        return {
+            id: product.id,
+            name: product.name,
+            price: product.price,
+            createdAt: product.createdAt,
+            updatedAt: product.updatedAt,
+            deletedAt: product.deletedAt ?? null
+        };
+    }
 }
 ```
 
-5. **Implementar repositório:**
+5. **Criar serviço:**
 ```typescript
-// src/infra/repositories/product.repository.ts
-export class ProductRepositoryImpl implements ProductRepository {
-    constructor(private readonly db: Knex) {}
-    async findById(id: string): Promise<Product | null> { }
-}
-```
+// src/application/services/product.service.ts
+import { IProductRepository } from "../interfaces/product-repository.interface";
+import { GetProductByIdUseCase } from "../use-cases/get-product-by-id-use-case";
 
-6. **Criar controller:**
-```typescript
-// src/presentation/api/product.controller.ts
-export class ProductController {
-    constructor(
-        private readonly getProductUseCase: GetProductUseCase,
-        private readonly apiInstance: typeof api
-    ) {
-        this.registerRoutes();
+export class ProductService {
+    private readonly getProductByIdUseCase: GetProductByIdUseCase;
+
+    constructor(productRepository: IProductRepository) {
+        this.getProductByIdUseCase = new GetProductByIdUseCase(productRepository);
     }
 
-    private registerRoutes(): void {
+    async getProductById(id: string) {
+        return this.getProductByIdUseCase.execute({ id });
+    }
+}
+```
+
+6. **Implementar repositório:**
+```typescript
+// src/infra/repositories/product.repository.ts
+import type { Knex } from "knex";
+import { IProductRepository } from "@/application/interfaces/product-repository.interface";
+import { Product, ProductProps } from "@/domain/entities/product.entity";
+
+interface DBProduct {
+    id: string;
+    name: string;
+    price: number;
+    created_at: Date;
+    updated_at: Date;
+    deleted_at: Date | null;
+}
+
+export class ProductRepository implements IProductRepository {
+    private readonly tableName = "products";
+
+    constructor(private readonly db: Knex) {}
+
+    async findById(id: string): Promise<Product | null> {
+        const row = await this.db<DBProduct>(this.tableName)
+            .where({ id })
+            .first();
+
+        return row ? this.toDomain(row) : null;
+    }
+
+    private toDomain(record: DBProduct): Product {
+        const props: ProductProps = {
+            id: record.id,
+            name: record.name,
+            price: record.price,
+            createdAt: record.created_at,
+            updatedAt: record.updated_at,
+            ...(record.deleted_at && { deletedAt: record.deleted_at })
+        };
+
+        return Product.restore(props);
+    }
+
+    private toRecord(product: Product): DBProduct {
+        return {
+            id: product.id,
+            name: product.name,
+            price: product.price,
+            created_at: product.createdAt,
+            updated_at: product.updatedAt,
+            deleted_at: product.deletedAt ?? null
+        };
+    }
+}
+```
+
+7. **Criar controller:**
+```typescript
+// src/presentation/controllers/products.controller.ts
+import { api } from "@/api";
+import { ProductService } from "@/application/services/product.service";
+import { BaseController } from "./base.controller";
+
+export class ProductsController extends BaseController {
+    constructor(
+        private readonly productService: ProductService,
+        apiInstance: typeof api
+    ) {
+        super(apiInstance);
+    }
+
+    protected registerRoutes(): void {
         this.apiInstance.fn.getProduct = async (_ctx, { id }) => {
             return await this.getProduct(id);
         };
     }
 
-    private async getProduct(id: string) { }
-}
-```
+    private async getProduct(id: string) {
+        try {
+            const product = await this.productService.getProductById(id);
 
-7. **Criar factory:**
-```typescript
-// src/main/factories/product.factory.ts
-export class ProductFactory {
-    static createController(db: Knex, apiInstance: typeof api): ProductController {
-        const repository = new ProductRepositoryImpl(db);
-        const useCase = new GetProductUseCase(repository);
-        return new ProductController(useCase, apiInstance);
+            return {
+                id: product.id,
+                name: product.name,
+                price: product.price,
+                createdAt: product.createdAt,
+                updatedAt: product.updatedAt,
+                deletedAt: product.deletedAt
+            };
+        } catch (error) {
+            throw new Error(`Product not found: ${id}`);
+        }
     }
 }
 ```
 
-8. **Registrar no api.ts:**
+8. **Criar factory:**
+```typescript
+// src/main/factories/products.factory.ts
+import { api } from "@/api";
+import { ProductService } from "@/application/services/product.service";
+import { ProductRepository } from "@/infra/repositories/product.repository";
+import { ProductsController } from "@/presentation/controllers/products.controller";
+import { Knex } from "knex";
+
+export class ProductsFactory {
+    static createProductsController(db: Knex, apiInstance: typeof api): ProductsController {
+        const productRepository = new ProductRepository(db);
+        const productService = new ProductService(productRepository);
+
+        return new ProductsController(productService, apiInstance);
+    }
+}
+```
+
+9. **Registrar no api.ts:**
 ```typescript
 // src/api.ts
-import { ProductFactory } from "./main/factories/product.factory.js";
+import { ApiConfig } from "./generated/contract.js";
+import { mysql } from "./infra/database/mysql.js";
+import { UsersFactory } from "./main/factories/users.factory.js";
+import { ProductsFactory } from "./main/factories/products.factory.js";
 
-// Adicionar ao registro de controllers
-ProductFactory.createController(mysql, api);
+export const api = new ApiConfig();
+
+// Registrar controllers
+UsersFactory.createUsersController(mysql, api);
+ProductsFactory.createProductsController(mysql, api);  // ← Adicionar esta linha
+```
+
+10. **Criar migration do banco:**
+```bash
+npm run migrate:make create_products_table
+```
+
+```typescript
+// src/infra/migrations/[timestamp]_create_products_table.ts
+import type { Knex } from "knex";
+
+export async function up(knex: Knex): Promise<void> {
+    await knex.schema.createTable("products", (table) => {
+        table.uuid("id").primary();
+        table.string("name", 255).notNullable();
+        table.decimal("price", 10, 2).notNullable();
+        table.timestamp("created_at").notNullable().defaultTo(knex.fn.now());
+        table.timestamp("updated_at").notNullable().defaultTo(knex.fn.now());
+        table.timestamp("deleted_at").nullable();
+    });
+}
+
+export async function down(knex: Knex): Promise<void> {
+    await knex.schema.dropTable("products");
+}
 ```
 
 ## Convenções de Nomenclatura
 
-- **Entities:** `{nome}.entity.ts` (ex: `post.entity.ts`)
-- **Use Cases:** `{verbo}-{entidade}.use-case.ts` (ex: `get-post.use-case.ts`)
-- **Ports:** `{entidade}-repository.port.ts` (ex: `post-repository.port.ts`)
-- **Repositories:** `{entidade}.repository.ts` (ex: `post.repository.ts`)
-- **Controllers:** `{entidade}.controller.ts` (ex: `post.controller.ts`)
-- **Factories:** `{entidade}.factory.ts` (ex: `post.factory.ts`)
+- **Entities:** `{nome}.entity.ts` (ex: `user.entity.ts`)
+- **Use Cases:** `{verbo}-{entidade}-use-case.ts` (ex: `get-user-by-id-use-case.ts`)
+- **Interfaces:** `{entidade}-repository.interface.ts` (ex: `user-repository.interface.ts`)
+- **Repositories:** `{entidade}.repository.ts` (ex: `user.repository.ts`)
+- **Controllers:** `{entidade}.controller.ts` (ex: `users.controller.ts`)
+- **Factories:** `{entidade}.factory.ts` (ex: `users.factory.ts`)
+- **Services:** `{entidade}.service.ts` (ex: `user.service.ts`)
 - **Errors:** `{tipo}.error.ts` (ex: `domain.error.ts`)
+- **Schemas SDKgen:** `{entidade}.sdkgen` (ex: `users.sdkgen`)
 
 ## Regras de Dependência
 

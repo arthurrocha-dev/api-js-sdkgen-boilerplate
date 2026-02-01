@@ -1,4 +1,4 @@
-import { UserRepository } from "../ports/user-repository.port";
+import { IUserRepository } from "../interfaces/user-repository.interface";
 
 export type GetUserByIdInput = {
     id: string;
@@ -14,17 +14,24 @@ export type GetUserByIdOutput = {
 };
 
 export class GetUserByIdUseCase {
-    constructor(private readonly usersRepository: UserRepository) {}
+    constructor(private readonly usersRepository: IUserRepository) {}
 
     async execute(input: GetUserByIdInput): Promise<GetUserByIdOutput> {
         const { id } = input;
+
+        const data = await this.usersRepository.findById(id);
+
+        if (!data) {
+            throw "User not found!";
+        }
+
         return {
-            id,
-            email: "",
-            name: "",
-            createdAt: new Date(),
-            updatedAt: new Date(),
-            deletedAt: null
+            id: data.id,
+            email: data.email,
+            name: data.name,
+            createdAt: data.createdAt,
+            updatedAt: data.updatedAt,
+            deletedAt: data.deletedAt ?? null
         };
     }
 }

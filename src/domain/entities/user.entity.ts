@@ -1,7 +1,7 @@
 export interface UserProps {
     id: string;
     email: string;
-    passwordHash: string;
+    password?: string;
     name: string;
     createdAt: Date;
     updatedAt: Date;
@@ -33,10 +33,6 @@ export class User {
         if (!this.props.name || this.props.name.length < 2) {
             throw new Error("Name must have at least 2 characters");
         }
-
-        if (!this.props.passwordHash) {
-            throw new Error("Password hash is required");
-        }
     }
 
     get id(): string {
@@ -48,7 +44,7 @@ export class User {
     }
 
     get passwordHash(): string {
-        return this.props.passwordHash;
+        return this.props.password ?? "";
     }
 
     get name(): string {
@@ -70,7 +66,6 @@ export class User {
     get isDeleted(): boolean {
         return !!this.props.deletedAt;
     }
-
 
     update(data: { name?: string; email?: string; passwordHash?: string }): void {
         if (this.isDeleted) {
@@ -95,7 +90,7 @@ export class User {
             if (!data.passwordHash) {
                 throw new Error("Password hash is required");
             }
-            this.props.passwordHash = data.passwordHash;
+            this.props.password = data.passwordHash;
         }
 
         this.props.updatedAt = new Date();
